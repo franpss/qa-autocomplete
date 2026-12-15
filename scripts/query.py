@@ -44,7 +44,6 @@ def get_results(url, query, logger, f="json"):
         logger.error(f"Couldn't obtain results of query: {query}")
         return []
     
-
 def get_props_qualif(url, query, logger, f="json"):
     """Gets properties/qualifiers that identify the mentions/entities of the QAWiki question/query.
 
@@ -78,42 +77,74 @@ def get_props_qualif(url, query, logger, f="json"):
         return []
 
 def get_wikidata_entities(lang, data, wikidata_search, logger):
-    """Gets Wikidata entities from API.
+    """Gets Wikidata entities from API."""
 
-    Parameters
-    ----------
-    lang : str
-        selected language
-    data : str
-        search word
-    wikidata_search : str
-        url of wikidata API
-    logger : logging.Logger
-        Log object
-    Returns
-    -------
-    output : items[]
-        search results (Wikidata entities, including label and description)
-    """
-    url = wikidata_search.format(data, lang)
     items = []
-    logger.info(f"Getting Wikidata entities from API...")
-    try:
-        if len(data) > 0:
-            response = requests.request("GET", url)
-            response_json = response.json()
-            for item in response_json["search"]:
-                item_data = {"value": item['id'], "label": item["match"]["text"], "desc": None}
-                if "description" in item["display"].keys():
-                    item_data["desc"] = item["display"]["description"]["value"]
-                items.append(item_data)
-        logger.info(f"Successfully fetched Wikidata entities from API")
-        return items
-    except:
-        logger.error(f"Couldn't fetch Wikidata entities from API")
-        return items
-    
+    data = (data or "").strip()
+    lang = lang or "en"
 
+    if not data:
+        return items
+
+    headers = {
+        "User-Agent": (
+            "Templet/1.0 "
+            "(https://github.com/franpss/qa-autocomplete)"
+        ),
+        "Accept": "application/json",
+    }
+
+    params = {
+        "action": "wbsearchentities",
+        "search": data,
+        "language": lang,
+        "format": "json",
+    }
+
+    try:
+        url = wikidata_search.split("?", 1)[0]
+
+        response = requests.get(
+            url,
+            params=params,
+            headers=headers,
+            timeout=15,
+        )
+        response.raise_for_status()
+
+        response_json = response.json()
+
+        if "error" in response_json:
+            logger.error(
+                "Wikidata API error: %s",
+                response_json["error"],
+            )
+            return items
+
+        for item in response_json.get("search", []):
+            item_data = {
+                "value": item["id"],
+                "label": (
+                    item.get("match", {}).get("text")
+                    or item.get("label")
+                    or item["id"]
+                ),
+                "desc": item.get("description"),
+            }
+            items.append(item_data)
+
+        logger.info(
+            "Successfully fetched %d Wikidata entities",
+            len(items),
+        )
+
+    except requests.RequestException as e:
+        logger.error("Wikidata HTTP request failed: %s", e)
+
+    except (ValueError, KeyError, TypeError) as e:
+        logger.error("Invalid Wikidata API response: %s", e)
+
+    return items
 
 
 def get_qawiki_question_query(question_id, qawiki_endpoint, logger):

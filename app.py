@@ -30,8 +30,8 @@ app.secret_key = os.environ.get("SECRET_KEY")
 
 @app.route("/wikidata_search", methods=["POST"])
 def wikidata_search():
-    data = str(request.form.get("data"))
-    lang = request.form.get("lang")
+    data = request.form.get("data") or ""
+    lang = request.form.get("lang") or "en"
     output = get_wikidata_entities(lang, data, WIKIDATA_ENTITY_SEARCH, logger)
     return {"search": output}
 
